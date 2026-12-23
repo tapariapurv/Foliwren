@@ -26,4 +26,4 @@ Foliwren does not change existing text in a PDF, request signatures from others 
 
 ## Website
 
-`site/` is static. Edit and run `site/build.py` to regenerate it.
+`site/` is static. Edit and run `site/build.py` to regenerate it, commit, then publish with `git subtree push --prefix site origin gh-pages`.

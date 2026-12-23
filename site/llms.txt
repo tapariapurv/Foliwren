@@ -42,5 +42,5 @@ Any Mac with macOS 14 Sonoma or later. The Liquid Glass design needs macOS 26 or
 ## Links
 
 - [Website](https://tapariapurv.github.io/Foliwren/)
-- [Download](https://github.com/tapariapurv/Foliwren/releases/latest)
+- [Build and install](https://github.com/tapariapurv/Foliwren#build)
 - [Source code](https://github.com/tapariapurv/Foliwren)

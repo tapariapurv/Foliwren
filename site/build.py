@@ -2,7 +2,7 @@
 import json, html
 URL = "https://tapariapurv.github.io/Foliwren/"
 REPO = "https://github.com/tapariapurv/Foliwren"
-GET = REPO + "/releases/latest"
+GET = REPO + "#build"  # switch to /releases/latest, and the labels to "Download for Mac", once a notarized build is released
 TITLE = "Foliwren: free PDF editor for Mac, with no account"
 DESC = "Sign, mark up, organize, redact, OCR and compress PDFs on your Mac. Ask AI about any PDF on-device or with your own key. Free, with no account or subscription."
 GROUPS = [
@@ -23,7 +23,7 @@ FAQ = [
 e = html.escape
 ld = {"@context": "https://schema.org", "@graph": [
  {"@type": "SoftwareApplication", "name": "Foliwren", "url": URL, "description": DESC, "applicationCategory": "BusinessApplication", "operatingSystem": "macOS 14 or later",
-  "downloadUrl": GET, "image": URL + "og.jpg", "screenshot": URL + "foliwren-mac-pdf-editor.webp", "sameAs": [REPO], "featureList": [f"{a}: {b}" for a, b in GROUPS] + ["Ask AI: questions about a PDF, answered with page numbers"],
+  "image": URL + "og.jpg", "screenshot": URL + "foliwren-mac-pdf-editor.webp", "sameAs": [REPO], "featureList": [f"{a}: {b}" for a, b in GROUPS] + ["Ask AI: questions about a PDF, answered with page numbers"],
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
  {"@type": "WebSite", "name": "Foliwren", "url": URL},
  {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in FAQ]}]}
@@ -56,16 +56,16 @@ details{{border-top:1px solid var(--line);padding:18px 0}}summary{{font-weight:6
 @media(prefers-reduced-motion:reduce){{*{{transition:none!important;scroll-behavior:auto!important}}}}
 </style></head><body><div class="w">
 <header><a class="b" href="#"><img src="icon.svg" width="36" height="36" alt="">Foliwren</a><a class="l" href="#features">Features</a><a class="l" href="#ask">Ask AI</a><a class="l" href="#faq">Questions</a><a href="{REPO}">GitHub</a></header>
-<main><div class="hero"><h1>The free PDF editor for Mac</h1><div><p>Sign, mark up, organize, redact and read scans. Your files stay on your Mac.</p><a class="go" href="{GET}">Download for Mac</a><small>Free, with no account. macOS 14 or later.</small></div></div>
+<main><div class="hero"><h1>The free PDF editor for Mac</h1><div><p>Sign, mark up, organize, redact and read scans. Your files stay on your Mac.</p><a class="go" href="{GET}">Get it on GitHub</a><small>Free, with no account. macOS 14 or later. For now you build it yourself with Xcode; a ready-made download is planned.</small></div></div>
 <div class="shot"><img src="foliwren-mac-pdf-editor.webp" width="1280" height="820" fetchpriority="high" alt="Foliwren with a project plan open, page thumbnails on the left and an AI summary with page links on the right"></div>
 <section id="features"><h2>Everything you do with a PDF</h2><dl>{"".join(f"<div><dt>{e(a)}</dt><dd>{e(b)}</dd></div>" for a, b in GROUPS)}</dl></section>
 <div class="ask" id="ask"><h2>Ask your PDF a question</h2><div><p>Get a summary, find a date or have a page explained. <b>Answers link to the page they came from</b>, so you can check them.</p><p>Use Apple Intelligence or Ollama and nothing leaves your Mac. Or bring your own key for Claude or an OpenAI-compatible service.</p></div></div>
 <section id="faq"><h2>Questions</h2><div class="faq">{"".join(f"<details{' open' if i == 0 else ''}><summary>{e(q)}</summary><p>{e(a)}</p></details>" for i, (q, a) in enumerate(FAQ))}</div></section>
-<section class="end"><h2>Open your next PDF in Foliwren</h2><a class="go" href="{GET}">Download for Mac</a></section></main>
+<section class="end"><h2>Open your next PDF in Foliwren</h2><a class="go" href="{GET}">Get it on GitHub</a></section></main>
 <footer>Foliwren is an independent app. Adobe and Acrobat are trademarks of Adobe. Mac and Apple Intelligence are trademarks of Apple Inc.</footer>
 </div></body></html>
 """
-llms = f"# Foliwren\n\n> {DESC}\n\nFoliwren is a native Mac app (macOS 14 or later). Price: free.\n\n## Features\n\n" + "".join(f"- {a}: {b}\n" for a, b in GROUPS) + "- Ask AI: answers questions about a PDF with page numbers, using Apple Intelligence, Ollama, Claude or an OpenAI-compatible service.\n\n## Questions\n\n" + "".join(f"### {q}\n\n{a}\n\n" for q, a in FAQ) + f"## Links\n\n- [Website]({URL})\n- [Download]({GET})\n- [Source code]({REPO})\n"
+llms = f"# Foliwren\n\n> {DESC}\n\nFoliwren is a native Mac app (macOS 14 or later). Price: free.\n\n## Features\n\n" + "".join(f"- {a}: {b}\n" for a, b in GROUPS) + "- Ask AI: answers questions about a PDF with page numbers, using Apple Intelligence, Ollama, Claude or an OpenAI-compatible service.\n\n## Questions\n\n" + "".join(f"### {q}\n\n{a}\n\n" for q, a in FAQ) + f"## Links\n\n- [Website]({URL})\n- [Build and install]({GET})\n- [Source code]({REPO})\n"
 for name, text in {"index.html": page, "llms.txt": llms, "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {URL}sitemap.xml\n",
  "sitemap.xml": f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{URL}</loc></url></urlset>\n'}.items():
     open(__file__.rsplit("/", 1)[0] + "/" + name, "w").write(text)
