@@ -32,12 +32,23 @@ struct GlassGroup<C: View>: View {
 }
 /// Quiet hover and press feedback for every icon and tile.
 struct Soft: ButtonStyle {
-    var on = false; var radius: CGFloat = 8
+    var on = false; var radius: CGFloat = 10
     @State private var hover = false
     func makeBody(configuration c: Configuration) -> some View {
         c.label.contentShape(Rectangle())
-            .background(on ? AnyShapeStyle(Color.wren) : AnyShapeStyle(.primary.opacity(c.isPressed ? 0.14 : hover ? 0.07 : 0)), in: RoundedRectangle(cornerRadius: radius))
+            .background(on ? AnyShapeStyle(Color.wren) : AnyShapeStyle(.primary.opacity(c.isPressed ? 0.14 : hover ? 0.07 : 0)), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).onHover { hover = $0 }
+    }
+}
+
+/// A tool icon: its own colour, on a soft tile of the same colour.
+struct Badge: View {
+    let action: Action; var size: CGFloat = 32
+    var body: some View {
+        let s = RoundedRectangle(cornerRadius: size * 0.31, style: .continuous)
+        Image(systemName: action.symbol).font(.system(size: size * 0.47, weight: .semibold)).symbolRenderingMode(.hierarchical).foregroundStyle(action.hue)
+            .frame(width: size, height: size).background(LinearGradient(colors: [action.hue.opacity(0.12), action.hue.opacity(0.24)], startPoint: .top, endPoint: .bottom), in: s)
+            .overlay(s.strokeBorder(action.hue.opacity(0.18))).accessibilityHidden(true)
     }
 }
 
@@ -66,7 +77,7 @@ struct DocView: View {
                         .transition(calm ? .opacity : .opacity.combined(with: .offset(y: 8)))
                 }
                 if let p = model.progress {
-                    VStack(spacing: 12) { ProgressView(value: p.value) { Text(p.label) }; Button("Stop") { model.cancelled = true } }.padding(20).frame(width: 300).glass(RoundedRectangle(cornerRadius: 16)).padding(.bottom, 84)
+                    VStack(spacing: 12) { ProgressView(value: p.value) { Text(p.label) }; Button("Stop") { model.cancelled = true } }.padding(20).frame(width: 300).glass(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.bottom, 84)
                 }
             }
             .animation(.spring(duration: 0.22, bounce: 0), value: model.toast)
@@ -140,20 +151,19 @@ struct DocView: View {
             if model.asking { AskPanel(model: model, ask: model.ask) } else { tools }
         }
     }
-    private static let tints: [Color] = [.wren, .blue, .red, .orange]
     private var tools: some View {
         List {
-            ForEach(Array(Action.groups.enumerated()), id: \.offset) { n, g in
+            ForEach(Action.groups, id: \.0) { g in
                 Section(g.0) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         ForEach(g.1) { a in
                             let on = model.organizing && a == .organize
                             Button { model.run(a) } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Image(systemName: a.symbol).font(.system(size: 17, weight: .medium)).symbolRenderingMode(.hierarchical).foregroundStyle(on ? .white : Self.tints[n]).frame(height: 20)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Badge(action: a)
                                     Text(a == .speak && model.speaking ? "Stop Reading" : a.short).font(.callout).lineLimit(1)
                                 }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(Soft(on: on, radius: 12)).background(Self.tints[n].opacity(0.09), in: RoundedRectangle(cornerRadius: 12)).help(a.rawValue)
+                            }.buttonStyle(Soft(on: on, radius: 18)).background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).help(a.rawValue)
                         }
                     }.listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
                 }
@@ -217,6 +227,16 @@ struct DocView: View {
 
 // MARK: Organize
 
+struct Preview: View {
+    let page: PDFPage, model: DocModel
+    @State private var image: NSImage?
+    var body: some View {
+        Group { if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit) } else { Color(nsColor: .textBackgroundColor).aspectRatio(0.77, contentMode: .fit) } }
+            .clipShape(RoundedRectangle(cornerRadius: 4)).frame(width: 140, height: 180)
+            .task(id: model.revision) { if let i = await model.previews.image(page, model.revision) { image = i } }
+    }
+}
+
 struct Organizer: View {
     @ObservedObject var model: DocModel
     @State private var picked: Set<ObjectIdentifier> = []
@@ -242,8 +262,8 @@ struct Organizer: View {
                     ForEach(Array(pages.enumerated()), id: \.element) { i, p in
                         let on = picked.contains(ObjectIdentifier(p))
                         VStack(spacing: 8) {
-                            Image(nsImage: p.thumbnail(of: CGSize(width: 280, height: 360), for: .cropBox)).resizable().aspectRatio(contentMode: .fit).frame(width: 140, height: 180).shadow(color: .black.opacity(0.15), radius: 4, y: 2)
-                                .padding(8).background(on ? Color.wren.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.wren : .clear, lineWidth: 2))
+                            Preview(page: p, model: model).shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                                .padding(8).background(on ? Color.wren.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? Color.wren : .clear, lineWidth: 2))
                             Text("\(i + 1)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle()).onTapGesture { if on { picked.remove(ObjectIdentifier(p)) } else { picked.insert(ObjectIdentifier(p)) } }
@@ -314,7 +334,7 @@ struct SignSheet: View {
             if !saved.isEmpty {
                 ScrollView(.horizontal) { HStack { ForEach(saved, id: \.self) { u in
                     if let i = NSImage(contentsOf: u) {
-                        Button { dismiss(); model.place(i) } label: { Image(nsImage: i).resizable().scaledToFit().frame(width: 110, height: 44).padding(8).background(.white, in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain).accessibilityLabel("Saved signature")
+                        Button { dismiss(); model.place(i) } label: { Image(nsImage: i).resizable().scaledToFit().frame(width: 110, height: 44).padding(8).background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }.buttonStyle(.plain).accessibilityLabel("Saved signature")
                             .contextMenu { Button("Delete") { try? FileManager.default.removeItem(at: u); load() } }
                     } } } }
             }
@@ -326,7 +346,7 @@ struct SignSheet: View {
                 case 1: TextField("Your name", text: $typed).textFieldStyle(.plain).font(.custom("Snell Roundhand", size: 52)).foregroundStyle(.black).multilineTextAlignment(.center)
                 default: Button("Choose Image…") { let p = NSOpenPanel(); p.allowedContentTypes = [.image]; if p.runModal() == .OK, let u = p.url, let i = NSImage(contentsOf: u) { use(i) } }
                 }
-            }.frame(width: 460, height: 170).background(.white, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(.separator)).environment(\.colorScheme, .light)
+            }.frame(width: 460, height: 170).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.separator)).environment(\.colorScheme, .light)
             Text("Saved only on this Mac. This adds a visible signature, not a certificate.").font(.caption).foregroundStyle(.secondary)
             HStack { Button("Clear") { strokes = []; typed = "" }; Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Place on Page") { if let i = render() { use(i) } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(mode == 2 || (mode == 0 ? strokes.isEmpty : typed.isEmpty)) }
@@ -404,7 +424,7 @@ struct HomeView: View {
     var body: some View {
         Group { if onboarded { main } else { Tour { onboarded = true } } }.frame(minWidth: 820, minHeight: 560).tint(.wren)
             .dropDestination(for: URL.self) { u, _ in onboarded = true; app?.open(u); return true } isTargeted: { over = $0 }
-            .overlay { if over { RoundedRectangle(cornerRadius: 12).stroke(Color.ember, lineWidth: 4).padding(6) } }
+            .overlay { if over { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.ember, lineWidth: 4).padding(6) } }
     }
     private var main: some View {
         ScrollView {
@@ -422,15 +442,15 @@ struct HomeView: View {
                     ForEach(quick, id: \.0) { a, d in
                         Button { app?.start(a) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Image(systemName: a.symbol).font(.system(size: 24, weight: .medium)).symbolRenderingMode(.hierarchical).foregroundStyle(Color.wren).frame(height: 32)
+                                Badge(action: a, size: 44).padding(.bottom, 6)
                                 Text(a.short).font(.headline); Text(d).font(.callout).foregroundStyle(.secondary)
                             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        }.buttonStyle(Soft(radius: 18)).glass(RoundedRectangle(cornerRadius: 18), live: true)
+                        }.buttonStyle(Soft(radius: 24)).glass(RoundedRectangle(cornerRadius: 24, style: .continuous), live: true)
                     }
                 } }
                 Text(recents.isEmpty ? "Drop a PDF or an image anywhere to start" : "Recent").font(.headline).foregroundStyle(recents.isEmpty ? .secondary : .primary).frame(maxWidth: .infinity, alignment: recents.isEmpty ? .center : .leading).padding(.top, 8)
                 VStack(spacing: 2) { ForEach(recents.prefix(6), id: \.self) { u in
-                    Button { app?.open([u]) } label: { HStack(spacing: 10) { Image(systemName: "doc.text").foregroundStyle(Color.wren); Text(u.lastPathComponent).lineLimit(1); Spacer(); Text(u.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary) }.padding(10) }.buttonStyle(Soft(radius: 10))
+                    Button { app?.open([u]) } label: { HStack(spacing: 10) { Image(systemName: "doc.text").foregroundStyle(Color.wren); Text(u.lastPathComponent).lineLimit(1); Spacer(); Text(u.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary) }.padding(10) }.buttonStyle(Soft(radius: 14))
                 } }
             }.padding(32).padding(.top, 16)
         }.background(Glow()).ignoresSafeArea().onAppear(perform: load).onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in load() }
@@ -444,8 +464,8 @@ struct Glow: View {
     var body: some View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
-            Ellipse().fill(Color.wren.opacity(scheme == .dark ? 0.5 : 0.35)).frame(width: 760, height: 460).blur(radius: 110).offset(x: -260, y: -200)
-            Ellipse().fill(Color.ember.opacity(scheme == .dark ? 0.28 : 0.4)).frame(width: 520, height: 400).blur(radius: 110).offset(x: 330, y: 170)
+            Ellipse().fill(EllipticalGradient(colors: [Color.wren.opacity(scheme == .dark ? 0.5 : 0.35), .clear])).frame(width: 1020, height: 720).offset(x: -260, y: -200)
+            Ellipse().fill(EllipticalGradient(colors: [Color.ember.opacity(scheme == .dark ? 0.28 : 0.4), .clear])).frame(width: 780, height: 660).offset(x: 330, y: 170)
         }.clipped().ignoresSafeArea().accessibilityHidden(true)
     }
 }

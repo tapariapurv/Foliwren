@@ -22,8 +22,12 @@ Apple Intelligence and [Ollama](https://ollama.com) run on your Mac. Claude and 
 
 ## Limits
 
-Foliwren does not change existing text in a PDF, request signatures from others or add certificate-based signatures.
+Foliwren does not change existing text in a PDF, request signatures from others or add certificate-based signatures. It includes a Quick Look extension, but macOS currently keeps its own viewer for PDFs.
 
 ## Website
 
-`site/` is static. Edit and run `site/build.py` to regenerate it, commit, then publish with `git subtree push --prefix site origin gh-pages`.
+`site/` is static. Edit `tools/site.html` or `site/build.py`, run `python3 site/build.py`, commit, then publish with `git subtree push --prefix site origin gh-pages`.
+
+## License
+
+[MIT](LICENSE)

@@ -23,6 +23,18 @@ enum Action: String, CaseIterable, Identifiable {
          crop = "Crop Page", redact = "Redact", protect = "Add Password", unlock = "Remove Password", flatten = "Flatten Markup",
          compress = "Compress", split = "Split", word = "Export to Word", text = "Export to Text", images = "Export to Images", speak = "Read Aloud", ask = "Ask AI"
     var id: Self { self }
+    /// Every tool keeps one colour everywhere, so the eye finds it before the label.
+    var hue: Color {
+        switch self {
+        case .sign: Color(hue: 0.71, saturation: 0.62, brightness: 0.88); case .stamp: Color(hue: 0.38, saturation: 0.72, brightness: 0.66)
+        case .pageText, .images: Color(hue: 0.57, saturation: 0.78, brightness: 0.86); case .crop, .insert: Color(hue: 0.07, saturation: 0.8, brightness: 0.92)
+        case .organize, .text: Color(hue: 0.46, saturation: 0.85, brightness: 0.62); case .split: Color(hue: 0.92, saturation: 0.62, brightness: 0.88)
+        case .ocr, .word: Color(hue: 0.61, saturation: 0.72, brightness: 0.92); case .redact: Color(hue: 0.99, saturation: 0.7, brightness: 0.86)
+        case .protect: Color(hue: 0.11, saturation: 0.88, brightness: 0.86); case .unlock: Color(hue: 0.32, saturation: 0.6, brightness: 0.66)
+        case .flatten: Color(hue: 0.77, saturation: 0.55, brightness: 0.8); case .compress: Color(hue: 0.03, saturation: 0.72, brightness: 0.92)
+        case .speak: Color(hue: 0.84, saturation: 0.55, brightness: 0.82); case .ask: Color(hue: 0.74, saturation: 0.6, brightness: 0.92)
+        }
+    }
     static let groups: [(String, [Action])] = [("Fill and edit", [.sign, .stamp, .pageText, .crop]), ("Pages", [.organize, .insert, .split, .ocr]),
         ("Protect", [.redact, .protect, .unlock, .flatten]), ("Export", [.word, .text, .images, .compress, .speak])]
     /// Label for tiles, where space is tight.
@@ -52,7 +64,8 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
     let ask = Asker()
     @Published var sheet: Sheet?
     @Published var revision = 0 { didSet { subtitle() } }
-    @Published var pageIndex = 0 { didSet { subtitle() } }
+    var pageIndex = 0 { // not published: scrolling must not redraw the window
+        didSet { subtitle() } }
     @Published var progress: (label: String, value: Double)?
     @Published var toast: String?
     @Published var results: [PDFSelection] = []
@@ -110,6 +123,17 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
         undo?.registerUndo(withTarget: self) { m in MainActor.assumeIsolated { m.edit(a, bounds: old.0, contents: old.1) } }
         undo?.setActionName("Edit Markup"); touch()
     }
+    /// Page previews are drawn one at a time off the main thread and kept until something changes.
+    actor Previews {
+        private let cache = NSCache<PDFPage, NSImage>(); private var seen = -1
+        func image(_ p: PDFPage, _ revision: Int) -> NSImage? {
+            if revision != seen { cache.removeAllObjects(); cache.countLimit = 300; seen = revision }
+            if let i = cache.object(forKey: p) { return i }
+            guard !Task.isCancelled else { return nil }
+            let i = p.thumbnail(of: CGSize(width: 280, height: 360), for: .cropBox); cache.setObject(i, forKey: p); return i
+        }
+    }
+    let previews = Previews()
     func touch() { revision += 1; view.refresh() }
 
     // MARK: Undoable page edits. A memento of page objects, so undo restores the exact originals.

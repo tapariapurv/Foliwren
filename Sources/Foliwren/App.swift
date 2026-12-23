@@ -15,6 +15,8 @@ import UniformTypeIdentifiers
     }
     @MainActor private func attach(_ pdf: PDFDocument, _ pw: String?) { model = DocModel(pdf); model.password = pw; model.owner = self }
 
+    /// Maps the file instead of copying it into memory, so big PDFs open at once.
+    override func read(from url: URL, ofType typeName: String) throws { try read(from: Data(contentsOf: url, options: .mappedIfSafe), ofType: typeName) }
     override func read(from data: Data, ofType typeName: String) throws {
         guard let pdf = PDFDocument(data: data) else { throw FWError("This file is damaged or is not a PDF.") }
         try MainActor.assumeIsolated {

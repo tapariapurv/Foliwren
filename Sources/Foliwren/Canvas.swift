@@ -17,13 +17,15 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         backgroundColor = .underPageBackgroundColor
         overlay.canvas = self; overlay.autoresizingMask = [.width, .height]; overlay.frame = bounds; addSubview(overlay)
         let nc = NotificationCenter.default
-        nc.addObserver(self, selector: #selector(redraw), name: .PDFViewScaleChanged, object: self)
-        nc.addObserver(self, selector: #selector(redraw), name: .PDFViewVisiblePagesChanged, object: self)
-        nc.addObserver(self, selector: #selector(redraw), name: NSView.boundsDidChangeNotification, object: nil)
+        nc.addObserver(self, selector: #selector(scrolled), name: .PDFViewScaleChanged, object: self)
+        nc.addObserver(self, selector: #selector(scrolled), name: .PDFViewVisiblePagesChanged, object: self)
+        nc.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: nil)
         nc.addObserver(self, selector: #selector(widgetHit(_:)), name: .PDFViewAnnotationHit, object: self)
         nc.addObserver(self, selector: #selector(formTyped(_:)), name: NSText.didChangeNotification, object: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// Only a selection or a live stroke needs to follow the page.
+    @objc private func scrolled() { if selected != nil || !points.isEmpty { redraw() } }
     @objc private func redraw() { overlay.needsDisplay = true }
     // PDFKit does not report form edits, so mark the document changed when a field is used.
     @objc private func widgetHit(_ n: Notification) {
@@ -33,7 +35,7 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         guard let v = n.object as? NSView, v.isDescendant(of: self), editor?.currentEditor() !== v else { return }
         model?.owner?.updateChangeCount(.changeDone)
     }
-    func refresh() { needsDisplay = true; documentView?.needsDisplay = true; for p in visiblePages { annotationsChanged(on: p) }; redraw() }
+    func refresh(_ only: PDFPage? = nil) { for p in only.map({ [$0] }) ?? visiblePages { annotationsChanged(on: p) }; redraw() }
     func toolChanged() { commitText(); selected = nil; clearSelection(); window?.invalidateCursorRects(for: self) }
 
     private func hit(_ e: NSEvent) -> (PDFPage, CGPoint)? {
@@ -85,7 +87,7 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
                 let h = a.type == "Stamp" ? w * o.height / o.width : max(12, top - pt.y)
                 a.bounds = CGRect(x: o.minX, y: top - h, width: w, height: h)
             } else { a.bounds = o.offsetBy(dx: pt.x - dragStart.x, dy: pt.y - dragStart.y) }
-            refresh()
+            refresh(page)
         case .highlight, .underline, .strike: super.mouseDragged(with: e)
         case .erase: if let a = markup(page, pt) { m.remove([(a, page)], "Erase") }
         case .ink: points.append(pt); redraw()
