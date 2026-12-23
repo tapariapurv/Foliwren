@@ -2,11 +2,21 @@
 
 # Foliwren
 
-A free, native PDF editor for Mac. Sign, mark up, organize, redact, OCR, protect, compress and export PDFs, and ask AI about them on-device or with your own key. No account.
+A free PDF editor for Windows and Mac. Sign, comment on, organize, redact, OCR, protect, compress and export PDFs, and ask AI about them on-device or with your own key. No account.
 
-![Foliwren with a PDF open](site/foliwren-mac-pdf-editor.webp)
+![Foliwren on Windows with a PDF open](site/foliwren-windows-pdf-editor.webp)
 
-## Build
+## Windows
+
+[Download the installer](https://github.com/tapariapurv/Foliwren/releases/latest/download/Foliwren-Setup.exe) for 64-bit Windows 10 or 11. It is not signed yet, so Windows may warn you the first time: choose More info, then Run anyway.
+
+The source is in `windows/`. To run it: `npm ci`, then `npm start`. `npm test` runs the self-test and `npm run dist` makes the installer. GitHub Actions builds and tests it on Windows after every change.
+
+<a id="build"></a>
+
+## Mac
+
+![Foliwren on a Mac](site/foliwren-mac-pdf-editor.webp)
 
 Needs macOS 14 or later, and Xcode 26 or later for the Liquid Glass design.
 
@@ -18,11 +28,11 @@ Needs macOS 14 or later, and Xcode 26 or later for the Liquid Glass design.
 
 ## Ask AI
 
-Apple Intelligence and [Ollama](https://ollama.com) run on your Mac. Claude and OpenAI-compatible services use your own API key, which is kept in the Keychain. Those services receive text from the PDF when you ask a question.
+[Ollama](https://ollama.com) runs on your computer, and so does Apple Intelligence on a Mac. Claude and OpenAI-compatible services use your own API key, which is kept in the Keychain, or encrypted by Windows. Those services receive text from the PDF when you ask a question.
 
 ## Limits
 
-Foliwren does not change existing text in a PDF, request signatures from others or add certificate-based signatures. It includes a Quick Look extension, but macOS currently keeps its own viewer for PDFs.
+Foliwren does not change existing text in a PDF or add certificate-based signatures. Requests to sign go out by email, and it does not track who has signed. On Windows, text recognition reads English. The Mac app includes a Quick Look extension, but macOS currently keeps its own viewer for PDFs.
 
 ## Website
 
