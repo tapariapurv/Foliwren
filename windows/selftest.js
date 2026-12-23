@@ -9,7 +9,7 @@ export async function run({ E, pdfjs, S, $, call, openBytes, edit, undo, redo, o
   addEventListener('error', e => ok('no script errors', false, e.message)); addEventListener('unhandledrejection', e => ok('no lost errors', false, String(e.reason)))
   try {
     await shot('home'); await sample(); await wait(500); const first = await text(), pages = n()
-    await step('opens', async () => { ok('opens the sample', pages > 0 && first.length > 50, pages); ok('page is drawn', !!$('.page canvas')); ok('text can be selected', !!$('.textLayer span')) })
+    await step('opens', async () => { ok('opens the sample', pages > 0 && first.length > 50, pages); ok('page is drawn', !!$('.page canvas')); ok('icons have shapes', [...document.querySelectorAll('svg.i')].every(s => s.childElementCount && !s.querySelector('use'))); for (let k = 0; k < 30 && !$('.textLayer span'); k++) await wait(100); ok('text can be selected', !!$('.textLayer span')) })
     await step('showcase', async () => { // also the pictures for the website
       const it = (await (await page(0)).getTextContent()).items.filter(t => /^(The garden|Neighbors)/.test(t.str)), [x, y] = it[0].transform.slice(4)
       await edit(async lib => { E.markup(lib, 0, 'Highlight', [[x, y - 3, x + it[0].width * .56, y + it[0].height]], [1, .84, .35], { author: 'Sam', text: 'Can we add two more benches here?' }); E.note(lib, 0, [500, 720], 'Looks great. Ready to sign?', 'Alex'); await E.rubber(lib, 0, [330, 130], 'APPROVED', [.17, .47, .44], 'Sam') })

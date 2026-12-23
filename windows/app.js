@@ -12,7 +12,9 @@ function h(tag, props = {}, ...kids) {
   for (const [k, v] of Object.entries(props)) if (v != null && v !== false) k.startsWith('on') ? el.addEventListener(k.slice(2), v) : k in el && k !== 'list' && typeof v !== 'string' ? el[k] = v : el.setAttribute(k, v === true ? '' : v)
   el.append(...kids.flat().filter(k => k != null && k !== false)); return el
 }
-const icon = (id, cls = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('class', 'i ' + cls); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', 'node_modules/lucide-static/sprite.svg#' + id); s.append(u); return s }
+// Read once before anything is drawn: icons pointing into the file by <use> sometimes never appeared on Windows.
+const sprite = new DOMParser().parseFromString(await (await fetch('node_modules/lucide-static/sprite.svg')).text(), 'image/svg+xml')
+const icon = (id, cls = '') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), at = i => { const g = sprite.getElementById(i), u = g.querySelector('use'); return u ? at(u.getAttribute('href').slice(1)) : g }, g = at(id); s.setAttribute('class', 'i ' + cls); s.setAttribute('aria-hidden', 'true'); s.setAttribute('viewBox', '0 0 24 24'); s.append(...[...g.childNodes].map(n => document.importNode(n, true))); return s }
 const ib = (id, title, onclick, more = {}) => h('button', { class: 'ib', title, 'aria-label': title.replace(/ \(.*/, ''), onclick, ...more }, icon(id))
 let toastTimer; export const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3800) }
 const fail = e => { if (e?.message) { console.warn(e.stack); toast(e.message) } }

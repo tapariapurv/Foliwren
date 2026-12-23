@@ -21,9 +21,14 @@ jobs:
           New-Item -ItemType Directory -Force $env:FOLIWREN_OUT | Out-Null
           Start-Process dist/Foliwren-Setup.exe -ArgumentList '/S' -Wait
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Foliwren.exe | Select-Object -First 1
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          $env:FOLIWREN_SCALE = '1.25'
           $p = Start-Process $exe.FullName -ArgumentList '--selftest' -PassThru -Wait
           Get-Content "$env:FOLIWREN_OUT/result.txt"
-          exit $p.ExitCode
+          $env:FOLIWREN_SMALL = '1'; $env:FOLIWREN_OUT += '/small'; New-Item -ItemType Directory -Force $env:FOLIWREN_OUT | Out-Null
+          $q = Start-Process $exe.FullName -ArgumentList '--selftest' -PassThru -Wait
+          Get-Content "$env:FOLIWREN_OUT/result.txt"
+          exit ($p.ExitCode + $q.ExitCode)
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens, path: out }

@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, protocol, clipb
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { spawn, execFile } = require('child_process')
 
 const test = process.argv.includes('--selftest')
-if (test) app.commandLine.appendSwitch('force-device-scale-factor', '2')
+if (test) app.commandLine.appendSwitch('force-device-scale-factor', process.env.FOLIWREN_SCALE ?? '2')
 if (test) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'foliwren-test-')))
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 if (!test && !app.requestSingleInstanceLock()) app.quit()
@@ -29,7 +29,7 @@ const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-sr
 function create() {
   const dark = nativeTheme.shouldUseDarkColors
   win = new BrowserWindow({
-    width: 1320, height: 840, minWidth: 880, minHeight: 560, show: false, icon: path.join(__dirname, 'icon.png'),
+    width: test && process.env.FOLIWREN_SMALL ? 880 : 1320, height: test && process.env.FOLIWREN_SMALL ? 560 : 840, minWidth: 880, minHeight: 560, show: false, icon: path.join(__dirname, 'icon.png'),
     backgroundColor: dark ? '#1c1b1d' : '#ffffff', titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#eeeeee' : '#333333', height: 38 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, spellcheck: true, backgroundThrottling: !test }
