@@ -1,0 +1,46 @@
+# Foliwren
+
+> Sign, mark up, organize, redact, OCR and compress PDFs on your Mac. Ask AI about any PDF on-device or with your own key. Free, with no account or subscription.
+
+Foliwren is a native Mac app (macOS 14 or later). Price: free.
+
+## Features
+
+- Mark up and sign: Highlight, underline, draw, and add notes, text and shapes. Sign by drawing, typing or importing an image. Add stamps and watermarks, or crop pages.
+- Organize pages: Drag to reorder. Rotate, insert, duplicate, extract, delete, split and combine files.
+- Read scans: Turn scanned pages into text you can search and copy. Recognition runs on your Mac.
+- Protect: Remove content for good with redaction, add or remove a password, and flatten markup.
+- Export: Save as Word, plain text or images, make big files smaller, or have a page read aloud.
+- Ask AI: answers questions about a PDF with page numbers, using Apple Intelligence, Ollama, Claude or an OpenAI-compatible service.
+
+## Questions
+
+### Is Foliwren really free?
+
+Yes. Every feature is free. There is no account, trial, subscription, watermark on your files or page limit. If you connect an online AI model with your own key, that provider may charge you for its use.
+
+### Is Foliwren an alternative to Adobe Acrobat?
+
+For many everyday jobs, yes: viewing, commenting, signing, organizing, OCR, redaction, passwords and export. It does not change existing text inside a PDF, collect signatures from other people or add certificate-based signatures. Foliwren is an independent app and is not affiliated with Adobe.
+
+### Do my PDFs get uploaded?
+
+No. Editing, OCR and export happen on your Mac. Ask AI also stays on your Mac with Apple Intelligence or Ollama. If you choose an online model, text from your PDF is sent to that provider when you ask a question, and the app tells you so.
+
+### Which AI models work with Ask AI?
+
+Apple Intelligence and Ollama run on your Mac. You can also use your own API key for Claude or for any OpenAI-compatible service. Your key is kept in the macOS Keychain.
+
+### Can Foliwren make a scanned PDF searchable?
+
+Yes. Choose OCR in the Tools panel. Foliwren finds the text on each scanned page, on your Mac, so that you can search and copy it.
+
+### Which Macs does it run on?
+
+Any Mac with macOS 14 Sonoma or later. The Liquid Glass design needs macOS 26 or later; earlier versions use standard Mac materials. Apple Intelligence needs a supported Mac.
+
+## Links
+
+- [Website](https://tapariapurv.github.io/Foliwren/)
+- [Download](https://github.com/tapariapurv/Foliwren/releases/latest)
+- [Source code](https://github.com/tapariapurv/Foliwren)
