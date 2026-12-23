@@ -25,7 +25,7 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
     /// Only a selection or a live stroke needs to follow the page.
-    @objc private func scrolled() { if selected != nil || !points.isEmpty { redraw() } }
+    @objc private func scrolled() { if selected != nil || !points.isEmpty || model?.boxes == true || model?.spelling == true { redraw() } }
     @objc private func redraw() { overlay.needsDisplay = true }
     // PDFKit does not report form edits, so mark the document changed when a field is used.
     @objc private func widgetHit(_ n: Notification) {
@@ -70,7 +70,7 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         case .place:
             guard let img = m.placing else { return }
             let a = ImageStamp(img, center: pt, width: m.placingWidth, turn: page.rotation)
-            m.add([(a, page)], "Place"); m.tool = .select; selected = (a, page)
+            m.add([(a, page)], "Place"); if !m.keepPlacing { m.tool = .select; selected = (a, page) }
         case .erase: if let a = markup(page, pt) { m.remove([(a, page)], "Erase") }
         default: points = [pt]
         }
@@ -91,7 +91,7 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         case .highlight, .underline, .strike: super.mouseDragged(with: e)
         case .erase: if let a = markup(page, pt) { m.remove([(a, page)], "Erase") }
         case .ink: points.append(pt); redraw()
-        case .rect, .oval, .line, .arrow, .redact, .crop: points = [dragStart, pt]; redraw()
+        case .rect, .oval, .line, .arrow, .redact, .crop, .link: points = [dragStart, pt]; redraw()
         default: break
         }
     }
@@ -104,7 +104,7 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
             guard let (a, _) = selected, let o = moving, a.bounds != o.0 else { return }
             m.edit(a, from: o, bounds: a.bounds, contents: a.contents)
         case .highlight, .underline, .strike: super.mouseUp(with: e); markSelection()
-        case .ink, .rect, .oval, .line, .arrow, .redact, .crop: finish(page)
+        case .ink, .rect, .oval, .line, .arrow, .redact, .crop, .link: finish(page)
         default: break
         }
     }
@@ -131,6 +131,12 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         case .crop:
             guard r.width > 20, r.height > 20 else { return }
             m.change("Crop") { page.setBounds(r.intersection(page.bounds(for: .cropBox)), for: .cropBox) }; m.tool = .select; return
+        case .link:
+            points = []; redraw(); m.tool = .select
+            guard var s = ask("Link to web address", "https://") else { return }
+            if !s.contains(":") { s = "https://" + s }
+            guard let u = URL(string: s), ["http", "https", "mailto"].contains(u.scheme?.lowercased()) else { return m.say("That is not a web address") }
+            a = PDFAnnotation(bounds: r, forType: .link, withProperties: nil); a.url = u; m.add([(a, page)], "Add Link"); return
         case .redact:
             a = PDFAnnotation(bounds: r, forType: .square, withProperties: nil)
             a.userName = Engine.redactMark; a.color = .systemRed; a.interiorColor = NSColor.systemRed.withAlphaComponent(0.2); a.border = border
@@ -188,7 +194,28 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         else if e.keyCode == 53 { model?.tool = .select } else { super.keyDown(with: e) }
     }
 
+    /// Text lines and misspelled words of a page, worked out once.
+    private var found: [ObjectIdentifier: (lines: [CGRect], typos: [CGRect])] = [:], foundAt = -1
+    private func inspect(_ p: PDFPage) -> (lines: [CGRect], typos: [CGRect]) {
+        if foundAt != model?.revision { found = [:]; foundAt = model?.revision ?? 0 }
+        if let f = found[ObjectIdentifier(p)] { return f }
+        let s = p.string ?? "", all = p.selection(for: NSRange(location: 0, length: (s as NSString).length))
+        var typos: [CGRect] = [], at = 0
+        while typos.count < 500 {
+            let r = NSSpellChecker.shared.checkSpelling(of: s, startingAt: at, language: nil, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
+            guard r.length > 0 else { break }
+            if let b = p.selection(for: r)?.bounds(for: p) { typos.append(b) }; at = r.upperBound
+        }
+        let f = ((all?.selectionsByLine() ?? []).map { $0.bounds(for: p) }, typos); found[ObjectIdentifier(p)] = f; return f
+    }
     fileprivate func paint() {
+        if let m = model, m.boxes || m.spelling {
+            for p in visiblePages {
+                let f = inspect(p)
+                if m.boxes { NSColor.controlAccentColor.withAlphaComponent(0.6).setStroke(); f.lines.forEach { NSBezierPath(rect: convert($0, from: p).insetBy(dx: -1, dy: -1)).stroke() } }
+                if m.spelling { NSColor.systemRed.setFill(); f.typos.forEach { let r = convert($0, from: p); CGRect(x: r.minX, y: r.minY - 1, width: r.width, height: 2).fill() } }
+            }
+        }
         if let (a, p) = selected, p.document != nil {
             let r = convert(a.bounds, from: p).insetBy(dx: -2, dy: -2)
             NSColor.controlAccentColor.setStroke(); let b = NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3); b.lineWidth = 1.5; b.stroke()
@@ -198,11 +225,11 @@ final class CanvasView: PDFView, NSTextFieldDelegate {
         let v = points.map { convert($0, from: page) }, r = CGRect(x: min(v[0].x, v.last!.x), y: min(v[0].y, v.last!.y), width: abs(v[0].x - v.last!.x), height: abs(v[0].y - v.last!.y))
         let b: NSBezierPath
         switch m.tool {
-        case .rect, .redact, .crop: b = NSBezierPath(rect: r)
+        case .rect, .redact, .crop, .link: b = NSBezierPath(rect: r)
         case .oval: b = NSBezierPath(ovalIn: r)
         default: b = NSBezierPath(); b.move(to: v[0]); v.dropFirst().forEach { b.line(to: $0) }
         }
-        (m.tool == .redact ? NSColor.systemRed : m.tool == .crop ? .controlAccentColor : m.nsColor).setStroke()
+        (m.tool == .redact ? NSColor.systemRed : [.crop, .link].contains(m.tool) ? .controlAccentColor : m.nsColor).setStroke()
         b.lineWidth = m.lineWidth * scaleFactor; b.lineCapStyle = .round; b.lineJoinStyle = .round; b.stroke()
     }
 }

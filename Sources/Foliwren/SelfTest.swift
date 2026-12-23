@@ -83,6 +83,19 @@ import SwiftUI
         spin(0.4); let before = ink(), midY = w.contentView!.bounds.height - 180
         mouse(.leftMouseDown, 100, midY); for i in 1...20 { mouse(.leftMouseDragged, 100 + CGFloat(i) * 12, midY + CGFloat(i % 5) * 8); spin(0.01) }; mouse(.leftMouseUp, 340, midY); spin(0.3)
         ok(ink() > before + 100, "signature pad draws with the mouse (\(before) → \(ink()))"); w.close()
+        do {
+        let a = FWDocument(pages: [textPage("One"), textPage("Two"), textPage("Three")]), b = FWDocument(pages: [textPage("Other")]), am = a.model!
+        am.pageIndex = 1; am.addBookmark("Second"); am.comment("Look here"); let note = am.comments[0].0; am.reply(note, "Done")
+        let back = PDFDocument(data: try! a.data(ofType: "com.adobe.pdf"))!
+        ok(back.outlineRoot?.child(at: 0)?.label == "Second" && back.outlineRoot?.child(at: 0)?.destination?.page.map { back.index(for: $0) } == 1, "bookmark survives saving")
+        ok((0..<3).compactMap { back.page(at: $0) }.flatMap(\.annotations).contains { $0.contents?.contains("Look here") == true && $0.contents?.contains("Done") == true }, "comment and reply survive saving")
+        am.move([0], onto: 2); ok(am.pages.map { $0.string?.trimmingCharacters(in: .whitespacesAndNewlines) } == ["Two", "Three", "One"], "page dragged to a new place")
+        am.blank(after: 0); ok(am.pdf.pageCount == 4 && am.pages[1].string?.isEmpty != false, "blank page inserted between pages")
+        a.updateChangeCount(.changeCleared)
+        let s = Shell.shared; s.show(a); s.show(b); ok(s.docs.count == 2 && s.document as? FWDocument === b && a.windowControllers.isEmpty, "two files share one window")
+        s.show(a); a.close(); ok(s.docs.count == 1 && s.doc === b && s.window?.isVisible == true, "closing a tab shows its neighbour"); b.close(); ok(s.doc == nil && s.window?.isVisible == true, "closing the last tab shows Home"); s.window?.close()
+        }
+        ok(Updates.newer("v0.10.0", than: "0.9.1") && !Updates.newer("v0.2.0", than: "0.2.0"), "update versions compare as numbers")
         print("\(n) checks passed")
     }
 }

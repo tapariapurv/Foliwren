@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 
 enum Tool: String, CaseIterable, Identifiable {
     case select = "Select", highlight = "Highlight", underline = "Underline", strike = "Strikethrough", note = "Note", text = "Text box",
-         ink = "Draw", rect = "Rectangle", oval = "Oval", line = "Line", arrow = "Arrow", erase = "Erase", place = "Place", redact = "Redact", crop = "Crop"
+         ink = "Draw", rect = "Rectangle", oval = "Oval", line = "Line", arrow = "Arrow", erase = "Erase", place = "Place", redact = "Redact", crop = "Crop", link = "Link"
     var id: Self { self }
     static let dock: [[Tool]] = [[.select], [.highlight, .underline, .strike], [.note, .text, .ink], [.rect, .oval, .line, .arrow], [.erase]]
     var symbol: String {
         switch self {
         case .select: "cursorarrow"; case .highlight: "highlighter"; case .underline: "underline"; case .strike: "strikethrough"
         case .note: "note.text"; case .text: "character.textbox"; case .ink: "scribble"; case .rect: "rectangle"; case .oval: "oval"
-        case .line: "line.diagonal"; case .arrow: "arrow.up.right"; case .erase: "eraser"; case .place: "signature"; case .redact: "rectangle.fill"; case .crop: "crop"
+        case .line: "line.diagonal"; case .arrow: "arrow.up.right"; case .erase: "eraser"; case .place: "signature"; case .redact: "rectangle.fill"; case .crop: "crop"; case .link: "link"
         }
     }
 }
@@ -21,13 +21,14 @@ enum Tool: String, CaseIterable, Identifiable {
 enum Action: String, CaseIterable, Identifiable {
     case sign = "Sign", organize = "Organize Pages", ocr = "Recognize Text (OCR)", stamp = "Rubber Stamp", insert = "Insert Files", pageText = "Watermark & Numbers",
          crop = "Crop Page", redact = "Redact", protect = "Add Password", unlock = "Remove Password", flatten = "Flatten Markup",
-         compress = "Compress", split = "Split", word = "Export to Word", text = "Export to Text", images = "Export to Images", speak = "Read Aloud", ask = "Ask AI"
+         compress = "Compress", split = "Split", word = "Export to Word", text = "Export to Text", images = "Export to Images", speak = "Read Aloud", ask = "Ask AI",
+         initials = "Add Initials", image = "Add Image", link = "Add Link", request = "Request Signatures", share = "Share"
     var id: Self { self }
     /// Every tool keeps one colour everywhere, so the eye finds it before the label.
     var hue: Color {
         switch self {
-        case .sign: Color(hue: 0.71, saturation: 0.62, brightness: 0.88); case .stamp: Color(hue: 0.38, saturation: 0.72, brightness: 0.66)
-        case .pageText, .images: Color(hue: 0.57, saturation: 0.78, brightness: 0.86); case .crop, .insert: Color(hue: 0.07, saturation: 0.8, brightness: 0.92)
+        case .sign, .initials, .request: Color(hue: 0.71, saturation: 0.62, brightness: 0.88); case .stamp: Color(hue: 0.38, saturation: 0.72, brightness: 0.66)
+        case .pageText, .images, .image, .link, .share: Color(hue: 0.57, saturation: 0.78, brightness: 0.86); case .crop, .insert: Color(hue: 0.07, saturation: 0.8, brightness: 0.92)
         case .organize, .text: Color(hue: 0.46, saturation: 0.85, brightness: 0.62); case .split: Color(hue: 0.92, saturation: 0.62, brightness: 0.88)
         case .ocr, .word: Color(hue: 0.61, saturation: 0.72, brightness: 0.92); case .redact: Color(hue: 0.99, saturation: 0.7, brightness: 0.86)
         case .protect: Color(hue: 0.11, saturation: 0.88, brightness: 0.86); case .unlock: Color(hue: 0.32, saturation: 0.6, brightness: 0.66)
@@ -47,11 +48,21 @@ enum Action: String, CaseIterable, Identifiable {
         case .pageText: "textformat.123"; case .crop: "crop"; case .redact: "rectangle.fill.badge.xmark"; case .protect: "lock"; case .unlock: "lock.open"
         case .flatten: "square.stack.3d.down.right"; case .compress: "arrow.down.right.and.arrow.up.left"; case .split: "scissors"
         case .word: "doc.richtext"; case .text: "doc.plaintext"; case .images: "photo.on.rectangle"; case .speak: "speaker.wave.2"; case .ask: "sparkles"
+        case .initials: "textformat.abc"; case .image: "photo"; case .link: "link"; case .request: "paperplane"; case .share: "square.and.arrow.up"
         }
     }
 }
 
-enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: Self { self } }
+enum Sheet: String, Identifiable { case sign, initials, pageText, protect, split, request; var id: Self { self } }
+/// The tool tabs under the title bar, and the panels opened from the right rail.
+enum Tab: String, CaseIterable, Identifiable { case all = "All tools", edit = "Edit", convert = "Convert", sign = "E-Sign"; var id: Self { self } }
+enum Side: String, CaseIterable, Identifiable {
+    case ask = "Ask AI", comments = "Comments", bookmarks = "Bookmarks", pages = "Pages", search = "Search"
+    var id: Self { self }
+    var symbol: String { switch self { case .ask: "sparkles"; case .comments: "text.bubble"; case .bookmarks: "bookmark"; case .pages: "doc.on.doc"; case .search: "magnifyingglass" } }
+}
+/// The page number on its own, so scrolling redraws the page box and nothing else.
+@MainActor final class Pager: ObservableObject { @Published var index = 0 }
 
 @MainActor final class DocModel: ObservableObject {
     @Published var pdf: PDFDocument { didSet { view.document = pdf; revision += 1 } }
@@ -59,20 +70,24 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
     @Published var color = Color(red: 1, green: 0.8, blue: 0.2)
     @Published var lineWidth = 2.0
     @Published var organizing = false
-    @Published var showTools = true
-    @Published var asking = false
+    @Published var tab: Tab? = .all
+    @Published var side: Side?
+    @Published var boxes = false { didSet { view.refresh() } }
+    @Published var spelling = false { didSet { view.refresh() } }
+    @Published var locked = false
+    let pager = Pager()
     let ask = Asker()
     @Published var sheet: Sheet?
-    @Published var revision = 0 { didSet { subtitle() } }
-    var pageIndex = 0 { // not published: scrolling must not redraw the window
-        didSet { subtitle() } }
+    @Published var revision = 0
+    var pageIndex: Int { get { pager.index } set { pager.index = newValue } }
     @Published var progress: (label: String, value: Double)?
     @Published var toast: String?
     @Published var results: [PDFSelection] = []
+    @Published var hit = 0
     @Published var speaking = false
     let view = CanvasView()
     var password: String?
-    var placing: CGImage?; var placingWidth: CGFloat = 170
+    var placing: CGImage?; var placingWidth: CGFloat = 170, keepPlacing = false
     weak var owner: NSDocument?
     var cancelled = false
     private let speech = AVSpeechSynthesizer()
@@ -89,7 +104,7 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
         }
     }
 
-    func subtitle() { view.window?.subtitle = "Page \(pageIndex + 1) of \(pdf.pageCount)" }
+    func go(_ i: Int) { if let p = pdf.page(at: min(max(i, 0), pdf.pageCount - 1)) { organizing = false; view.go(to: p) } }
     func say(_ s: String) {
         toast = s
         Task { try? await Task.sleep(for: .seconds(3)); if toast == s { toast = nil } }
@@ -98,14 +113,15 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
     /// Files locked by their author stay read-only.
     func editable() -> Bool {
         if restricted { fail(FWError("The author of this PDF restricted changes. You can read it, but editing needs the owner password.")) }
-        return !restricted
+        else if locked { say("Editing is restricted. Turn it off in Edit settings.") }
+        return !restricted && !locked
     }
 
     // MARK: Undoable annotation edits
 
     func add(_ anns: [(PDFAnnotation, PDFPage)], _ name: String) {
         guard editable() else { return }
-        for (a, p) in anns { if a.userName == nil { a.userName = NSFullUserName() }; a.modificationDate = Date(); p.addAnnotation(a) }
+        for (a, p) in anns { if a.userName == nil { a.userName = Self.author }; a.modificationDate = Date(); p.addAnnotation(a) }
         undo?.registerUndo(withTarget: self) { m in MainActor.assumeIsolated { m.remove(anns, name) } }
         undo?.setActionName(name); touch()
     }
@@ -188,13 +204,20 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
     // MARK: Actions
 
     func run(_ a: Action) {
-        if [.sign, .organize, .ocr, .stamp, .insert, .pageText, .crop, .redact, .protect, .unlock, .flatten].contains(a), a != .organize, !editable() { return }
+        if [.sign, .organize, .ocr, .stamp, .insert, .pageText, .crop, .redact, .protect, .unlock, .flatten, .initials, .image, .link].contains(a), a != .organize, !editable() { return }
         if [.word, .text, .images, .split, .compress, .speak, .ask].contains(a), restricted, !pdf.allowsCopying { _ = editable(); return }
         if a != .organize, a != .ask { organizing = false }
         switch a {
         case .organize: organizing.toggle()
-        case .ask: if asking && showTools { showTools = false } else { asking = true; showTools = true }
+        case .ask: side = side == .ask ? nil : .ask
         case .sign: sheet = .sign
+        case .initials: sheet = .initials
+        case .request: sheet = .request
+        case .link: tool = .link; say("Drag over the area to link")
+        case .share: share()
+        case .image:
+            let p = NSOpenPanel(); p.allowedContentTypes = [.image]
+            if p.runModal() == .OK, let u = p.url, let i = NSImage(contentsOf: u) { place(i, width: min(300, i.size.width)) }
         case .pageText: sheet = .pageText
         case .protect: sheet = .protect
         case .split: sheet = .split
@@ -330,25 +353,109 @@ enum Sheet: String, Identifiable { case sign, pageText, protect, split; var id: 
         let f = NSComboBox(frame: NSRect(x: 0, y: 0, width: 240, height: 26)); f.addItems(withObjectValues: ["APPROVED", "DRAFT", "CONFIDENTIAL", "PAID", "RECEIVED", "FINAL", "✓", "✗"]); f.selectItem(at: 0)
         a.accessoryView = f; a.addButton(withTitle: "Place"); a.addButton(withTitle: "Cancel")
         guard a.runModal() == .alertFirstButtonReturn, !f.stringValue.isEmpty else { return }
-        let c = f.stringValue == "✓" ? NSColor.systemGreen : NSColor.systemRed, mark = f.stringValue.count == 1
-        let s = NSAttributedString(string: f.stringValue, attributes: [.font: NSFont.systemFont(ofSize: 80, weight: .heavy), .foregroundColor: c])
+        stamp(f.stringValue, f.stringValue == "✓" ? .systemGreen : .systemRed)
+    }
+    /// Fill-in marks stay in hand until Escape, so a whole form can be ticked quickly.
+    func mark(_ s: String) { guard editable() else { return }; stamp(s, .black, width: 20); keepPlacing = true; say("Click each spot. Press Esc when done.") }
+    func stamp(_ text: String, _ c: NSColor, width: CGFloat? = nil) {
+        let mark = text.count == 1
+        let s = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 80, weight: .heavy), .foregroundColor: c])
         let m = s.size(), img = NSImage(size: NSSize(width: m.width + 60, height: m.height + 30), flipped: false) { r in
             if !mark { c.setStroke(); let b = NSBezierPath(roundedRect: r.insetBy(dx: 6, dy: 6), xRadius: 16, yRadius: 16); b.lineWidth = 8; b.stroke() }
             s.draw(at: NSPoint(x: 30, y: 15)); return true
         }
-        place(img, width: mark ? 34 : 170)
+        place(img, width: width ?? (mark ? 34 : 170))
     }
     func place(_ image: NSImage, width: CGFloat = 170) {
         guard let c = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        placing = c; placingWidth = width; tool = .place; say("Click the page to place it")
+        keepPlacing = false; placing = c; placingWidth = width; tool = .place; say("Click the page to place it")
     }
 
     func search(_ q: String) {
         results = q.count < 2 ? [] : pdf.findString(q, withOptions: [.caseInsensitive, .diacriticInsensitive])
         results.forEach { $0.color = .systemYellow.withAlphaComponent(0.5) }
         view.highlightedSelections = results.isEmpty ? nil : results
-        if let f = results.first { view.go(to: f) }
+        hit = 0; if let f = results.first { organizing = false; view.go(to: f) }
     }
+    func step(_ d: Int) {
+        guard !results.isEmpty else { return }
+        hit = (hit + d + results.count) % results.count; let s = results[hit]; organizing = false; view.go(to: s); view.setCurrentSelection(s, animate: true)
+    }
+
+    // MARK: Pages, bookmarks, comments, sharing
+
+    func blank(after i: Int) {
+        let size = pages.indices.contains(i) ? Engine.displaySize(pages[i]) : CGSize(width: 612, height: 792)
+        guard let p = Engine.makePage(CGRect(origin: .zero, size: size), { _ in }) else { return }
+        change("Insert Page") { var l = pages; l.insert(p, at: i + 1); setPages(l) }
+    }
+    func delete(_ i: [Int]) {
+        guard i.count < pdf.pageCount else { return say("A PDF needs at least one page") }
+        change("Delete Pages") { setPages(pages.enumerated().filter { !i.contains($0.offset) }.map(\.element)) }
+    }
+    func rotate(_ i: [Int], _ by: Int = 90) { change("Rotate") { i.forEach { pdf.page(at: $0)?.rotation += by } } }
+    func extract(_ i: [Int]) { attempt { save(try Engine.copy(pdf, i, password: password).dataRepresentation(), "\(name) pages", .pdf) } }
+    func move(_ moving: [Int], onto i: Int) {
+        let all = pages; guard let f = moving.first, all.indices.contains(i), !moving.contains(i), moving.allSatisfy(all.indices.contains) else { return }
+        change("Move Pages") {
+            var l = all.enumerated().filter { !moving.contains($0.offset) }.map(\.element)
+            l.insert(contentsOf: moving.map { all[$0] }, at: l.firstIndex { $0 === all[i] }! + (f < i ? 1 : 0)); setPages(l)
+        }
+    }
+
+    func addBookmark(_ label: String? = nil) {
+        guard editable(), let p = pdf.page(at: pageIndex) else { return }
+        if pdf.outlineRoot == nil { pdf.outlineRoot = PDFOutline() }
+        let picked = view.currentSelection?.string?.split(separator: "\n").first.map(String.init), o = PDFOutline()
+        o.label = label ?? picked ?? "Page \(pageIndex + 1)"; o.destination = PDFDestination(page: p, at: CGPoint(x: kPDFDestinationUnspecifiedValue, y: p.bounds(for: .cropBox).maxY))
+        insert(o, pdf.outlineRoot!, pdf.outlineRoot!.numberOfChildren)
+    }
+    private func insert(_ o: PDFOutline, _ parent: PDFOutline, _ i: Int) {
+        parent.insertChild(o, at: i); undo?.registerUndo(withTarget: self) { m in MainActor.assumeIsolated { m.removeBookmark(o) } }; undo?.setActionName("Bookmark"); revision += 1
+    }
+    func removeBookmark(_ o: PDFOutline) {
+        guard editable(), let parent = o.parent else { return }
+        let i = o.index; o.removeFromParent(); undo?.registerUndo(withTarget: self) { m in MainActor.assumeIsolated { m.insert(o, parent, i) } }; undo?.setActionName("Delete Bookmark"); revision += 1
+    }
+    func rename(_ o: PDFOutline, _ s: String) {
+        guard editable(), !s.isEmpty, s != o.label else { return }
+        let old = o.label ?? ""; o.label = s; undo?.registerUndo(withTarget: self) { m in MainActor.assumeIsolated { m.rename(o, old) } }; undo?.setActionName("Rename Bookmark"); revision += 1
+    }
+
+    static var author: String { get { UserDefaults.standard.string(forKey: "author").flatMap { $0.isEmpty ? nil : $0 } ?? NSFullUserName() } set { UserDefaults.standard.set(newValue, forKey: "author") } }
+    /// Comments on the selected text, or pins a note to the page in view.
+    func comment(_ s: String) {
+        let lines = view.currentSelection?.selectionsByLine() ?? []
+        var anns = lines.flatMap { l in l.pages.map { p in (PDFAnnotation(bounds: l.bounds(for: p), forType: .highlight, withProperties: nil), p) } }.filter { $0.0.bounds.width > 1 }
+        if anns.isEmpty, let p = pdf.page(at: pageIndex) {
+            let b = p.bounds(for: .cropBox), n = p.annotations.filter { $0.type == "Text" }.count
+            let a = PDFAnnotation(bounds: CGRect(x: b.maxX - 40, y: b.maxY - 44 - CGFloat(n % 20) * 30, width: 24, height: 24), forType: .text, withProperties: nil); a.iconType = .comment; anns = [(a, p)]
+        }
+        guard !anns.isEmpty else { return }
+        anns.forEach { $0.0.color = nsColor }; anns[0].0.contents = s; view.clearSelection(); add(anns, "Add Comment")
+    }
+    /// Replies are kept as lines in the comment itself, so every other PDF app can read them too.
+    static let replyMark = "\n↳ "
+    func reply(_ a: PDFAnnotation, _ s: String) { edit(a, bounds: a.bounds, contents: (a.contents ?? "") + Self.replyMark + Self.author + ": " + s) }
+
+    /// A copy in a private temporary folder, named like the document.
+    func copyForSharing() throws -> URL {
+        guard let d = try owner?.data(ofType: "com.adobe.pdf") else { throw FWError("The PDF could not be written.") }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let u = dir.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-") + ".pdf"); try d.write(to: u); return u
+    }
+    func share() {
+        guard let v = view.window?.contentView, let w = v.window else { return }
+        attempt { let p = v.convert(w.mouseLocationOutsideOfEventStream, from: nil); NSSharingServicePicker(items: [try copyForSharing()]).show(relativeTo: CGRect(x: p.x, y: p.y, width: 1, height: 1), of: v, preferredEdge: .minY) }
+    }
+    func request(_ to: [String], _ text: String) {
+        attempt {
+            let items: [Any] = [text, try copyForSharing()]
+            guard let s = NSSharingService(named: .composeEmail), s.canPerform(withItems: items) else { throw FWError("Set up an account in Mail first, or use Share.") }
+            s.recipients = to; s.subject = "Please sign: \(name)"; s.perform(withItems: items)
+        }
+    }
+
     static let markupTypes: Set = ["Highlight", "Underline", "StrikeOut", "Text", "FreeText", "Ink", "Square", "Circle", "Line", "Stamp"]
     var comments: [(PDFAnnotation, PDFPage)] {
         pages.flatMap { p in p.annotations.filter { Self.markupTypes.contains($0.type ?? "") && $0.userName != Engine.redactMark }.map { ($0, p) } }

@@ -52,187 +52,14 @@ struct Badge: View {
     }
 }
 
-// MARK: Document window
-
-struct DocView: View {
-    @ObservedObject var model: DocModel
-    @Environment(\.accessibilityReduceMotion) private var calm
-    @State private var tab = 0
-    @State private var query = ""
-
-    var body: some View {
-        NavigationSplitView {
-            VStack(spacing: 0) {
-                Picker("Sidebar", selection: $tab) {
-                    Image(systemName: "doc.on.doc").help("Pages").accessibilityLabel("Pages").tag(0); Image(systemName: "list.bullet.indent").help("Outline").accessibilityLabel("Outline").tag(1)
-                    Image(systemName: "text.bubble").help("Comments").accessibilityLabel("Comments").tag(2); Image(systemName: "magnifyingglass").help("Search").accessibilityLabel("Search").tag(3)
-                }.pickerStyle(.segmented).labelsHidden().padding(12)
-                switch tab { case 0: Thumbs(view: model.view); case 1: outline; case 2: comments; default: search }
-            }.navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 320)
-        } detail: {
-            ZStack(alignment: .bottom) {
-                if model.organizing { Organizer(model: model) } else { Canvas_(view: model.view); dock.padding(.bottom, 20) }
-                if let t = model.toast {
-                    Text(t).font(.callout.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10).glass(Capsule()).padding(.bottom, 84)
-                        .transition(calm ? .opacity : .opacity.combined(with: .offset(y: 8)))
-                }
-                if let p = model.progress {
-                    VStack(spacing: 12) { ProgressView(value: p.value) { Text(p.label) }; Button("Stop") { model.cancelled = true } }.padding(20).frame(width: 300).glass(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.bottom, 84)
-                }
-            }
-            .animation(.spring(duration: 0.22, bounce: 0), value: model.toast)
-            .inspector(isPresented: $model.showTools) { panel.inspectorColumnWidth(min: 260, ideal: 290, max: 420) }
-            .toolbar {
-                ToolbarItemGroup {
-                    Button("Zoom Out", systemImage: "minus.magnifyingglass") { model.view.zoomOut(nil) }.help("Zoom Out")
-                    Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { model.view.autoScales = true }.help("Fit to Window")
-                    Button("Zoom In", systemImage: "plus.magnifyingglass") { model.view.zoomIn(nil) }.help("Zoom In")
-                }
-                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
-                ToolbarItem {
-                    Menu("Layout", systemImage: "book.pages") {
-                        Button("Continuous") { model.view.displayMode = .singlePageContinuous }; Button("Single Page") { model.view.displayMode = .singlePage }
-                        Button("Two Pages") { model.view.displayMode = .twoUpContinuous }
-                    }.help("Layout")
-                }
-                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
-                ToolbarItemGroup {
-                    Button("Ask AI", systemImage: "sparkles") { model.run(.ask) }.help("Ask AI (⌘J)")
-                    Button("Tools", systemImage: "sidebar.trailing") { model.showTools.toggle() }.help("Show or Hide Tools")
-                }
-            }
-        }
-        .tint(.wren)
-        .sheet(item: $model.sheet) { s in
-            Group { switch s { case .sign: SignSheet(model: model); case .pageText: PageTextSheet(model: model); case .protect: ProtectSheet(model: model); case .split: SplitSheet(model: model) } }.tint(.wren)
-        }
-    }
-
-    @ViewBuilder private var dock: some View {
-        let marks = model.redactions
-        if model.tool == .redact || !marks.isEmpty {
-            HStack(spacing: 12) {
-                Label(marks.isEmpty ? "Drag over anything to remove" : "\(marks.reduce(0) { $0 + $1.1.count }) marked, not removed yet", systemImage: "rectangle.fill.badge.xmark")
-                Button("Apply") { model.applyRedactions() }.buttonStyle(.borderedProminent).tint(.red).disabled(marks.isEmpty)
-                Button("Done") { model.tool = .select }
-            }.padding(.horizontal, 18).padding(.vertical, 10).glass(Capsule())
-        } else {
-            GlassGroup {
-                HStack(spacing: 10) {
-                    HStack(spacing: 2) {
-                        ForEach(Array(Tool.dock.enumerated()), id: \.offset) { i, g in
-                            if i > 0 { Divider().frame(height: 18).padding(.horizontal, 4) }
-                            ForEach(g) { t in
-                                Button { model.tool = t } label: { Image(systemName: t.symbol).font(.system(size: 15, weight: .medium)).frame(width: 34, height: 34) }
-                                    .buttonStyle(Soft(on: model.tool == t, radius: 17)).help(t.rawValue).accessibilityLabel(t.rawValue).accessibilityAddTraits(model.tool == t ? .isSelected : [])
-                            }
-                        }
-                    }.padding(6).glass(Capsule(), live: true)
-                    if Tool.dock[1...3].joined().contains(model.tool) {
-                        HStack(spacing: 6) {
-                            ForEach(Self.inks, id: \.0) { n, c in
-                                Button { model.color = c } label: { Circle().fill(c).frame(width: 18, height: 18).overlay(Circle().stroke(.primary.opacity(0.2))).padding(4).overlay(Circle().stroke(model.color == c ? Color.primary : .clear, lineWidth: 2)) }.buttonStyle(.plain).help(n).accessibilityLabel(n)
-                            }
-                            ColorPicker("Other color", selection: $model.color, supportsOpacity: false).labelsHidden().help("Other color")
-                            if ![Tool.highlight, .note, .text].contains(model.tool) {
-                                Menu { Picker("Line width", selection: $model.lineWidth) { ForEach([1.0, 2, 4, 8], id: \.self) { Text("\(Int($0)) pt").tag($0) } }.pickerStyle(.inline) } label: { Image(systemName: "lineweight") }.menuStyle(.borderlessButton).fixedSize().help("Line width")
-                            }
-                        }.padding(.horizontal, 12).frame(height: 46).glass(Capsule(), live: true).transition(calm ? .opacity : .opacity.combined(with: .scale(scale: 0.95, anchor: .leading)))
-                    }
-                }
-            }.animation(.spring(duration: 0.22, bounce: 0), value: Tool.dock[1...3].joined().contains(model.tool))
-        }
-    }
-    private static let inks: [(String, Color)] = [("Yellow", Color(red: 1, green: 0.8, blue: 0.2)), ("Green", Color(red: 0.35, green: 0.78, blue: 0.45)), ("Blue", Color(red: 0.2, green: 0.55, blue: 0.95)), ("Red", Color(red: 0.92, green: 0.28, blue: 0.3)), ("Black", Color(red: 0.1, green: 0.1, blue: 0.12))]
-
-    private var panel: some View {
-        VStack(spacing: 0) {
-            Picker("Panel", selection: $model.asking) { Text("Tools").tag(false); Text("Ask AI").tag(true) }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.vertical, 8)
-            if model.asking { AskPanel(model: model, ask: model.ask) } else { tools }
-        }
-    }
-    private var tools: some View {
-        List {
-            ForEach(Action.groups, id: \.0) { g in
-                Section(g.0) {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(g.1) { a in
-                            let on = model.organizing && a == .organize
-                            Button { model.run(a) } label: {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Badge(action: a)
-                                    Text(a == .speak && model.speaking ? "Stop Reading" : a.short).font(.callout).lineLimit(1)
-                                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(Soft(on: on, radius: 18)).background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 18, style: .continuous)).help(a.rawValue)
-                        }
-                    }.listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 8, trailing: 4)).listRowSeparator(.hidden)
-                }
-            }
-        }.listStyle(.sidebar).scrollContentBackground(.hidden)
-    }
-
-    private var outline: some View {
-        let _ = model.revision; let rows = flatten(model.pdf.outlineRoot, 0)
-        return Group {
-            if rows.isEmpty { ContentUnavailableView("No outline", systemImage: "list.bullet.indent", description: Text("This PDF has no bookmarks.")) } else {
-                List(rows.indices, id: \.self) { i in
-                    Button(rows[i].0.label ?? "") { if let d = rows[i].0.destination { model.view.go(to: d) } }.buttonStyle(.plain).padding(.leading, CGFloat(rows[i].1) * 12)
-                }
-            }
-        }.frame(maxHeight: .infinity)
-    }
-    private func flatten(_ o: PDFOutline?, _ d: Int) -> [(PDFOutline, Int)] {
-        guard let o, d < 8 else { return [] }
-        return (0..<o.numberOfChildren).compactMap { o.child(at: $0) }.flatMap { [($0, d)] + flatten($0, d + 1) }
-    }
-    private var comments: some View {
-        let _ = model.revision; let rows = model.comments
-        return Group {
-            if rows.isEmpty { ContentUnavailableView("No comments", systemImage: "text.bubble", description: Text("Highlights and notes appear here.")) } else {
-                List(rows.indices, id: \.self) { i in
-                    let (a, p) = rows[i]
-                    Button { model.organizing = false; model.view.go(to: a.bounds, on: p); model.view.selected = (a, p) } label: {
-                        HStack(alignment: .top, spacing: 8) {
-                            Circle().fill(Color(nsColor: a.color.alphaComponent == 0 ? .labelColor : a.color)).frame(width: 8, height: 8).padding(.top, 4)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(a.contents?.isEmpty == false ? a.contents! : quoted(a, p) ?? a.type ?? "Markup").lineLimit(3)
-                                Text("Page \(model.pdf.index(for: p) + 1)").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }.buttonStyle(.plain).contextMenu { Button("Delete") { model.remove([(a, p)], "Delete Markup") } }
-                }
-            }
-        }.frame(maxHeight: .infinity)
-    }
-    private func quoted(_ a: PDFAnnotation, _ p: PDFPage) -> String? {
-        guard ["Highlight", "Underline", "StrikeOut"].contains(a.type) else { return nil }
-        return p.selection(for: a.bounds.insetBy(dx: 0, dy: a.bounds.height * 0.25))?.string
-    }
-    private var search: some View {
-        VStack(spacing: 8) {
-            TextField("Find in document", text: $query).textFieldStyle(.roundedBorder).padding(.horizontal, 12).onSubmit { model.search(query) }
-            if model.results.isEmpty { ContentUnavailableView(query.isEmpty ? "Search this PDF" : "No matches yet", systemImage: "magnifyingglass", description: Text("Press Return to search. Scans need OCR first.")) } else {
-                Text("\(model.results.count) matches").font(.caption).foregroundStyle(.secondary)
-                List(model.results.indices, id: \.self) { i in
-                    let s = model.results[i]
-                    Button { model.view.go(to: s) } label: {
-                        VStack(alignment: .leading) { Text(context(s)).lineLimit(2); Text("Page \((s.pages.first.map { model.pdf.index(for: $0) } ?? 0) + 1)").font(.caption).foregroundStyle(.secondary) }
-                    }.buttonStyle(.plain)
-                }
-            }
-        }.frame(maxHeight: .infinity)
-    }
-    private func context(_ s: PDFSelection) -> String { let c = s.copy() as! PDFSelection; c.extendForLineBoundaries(); return c.string ?? s.string ?? "" }
-}
-
 // MARK: Organize
 
 struct Preview: View {
-    let page: PDFPage, model: DocModel
+    let page: PDFPage, model: DocModel; var size = CGSize(width: 140, height: 180)
     @State private var image: NSImage?
     var body: some View {
         Group { if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit) } else { Color(nsColor: .textBackgroundColor).aspectRatio(0.77, contentMode: .fit) } }
-            .clipShape(RoundedRectangle(cornerRadius: 4)).frame(width: 140, height: 180)
+            .clipShape(RoundedRectangle(cornerRadius: 4)).frame(maxWidth: size.width, maxHeight: size.height)
             .task(id: model.revision) { if let i = await model.previews.image(page, model.revision) { image = i } }
     }
 }
@@ -248,12 +75,12 @@ struct Organizer: View {
             HStack(spacing: 12) {
                 Text(sel.isEmpty ? "Drag pages to reorder" : "\(sel.count) selected").lineLimit(1).fixedSize().foregroundStyle(.secondary); Spacer()
                 Button("Insert", systemImage: "plus") { model.insertFiles(at: (sel.last ?? pages.count - 1) + 1) }
-                Button("Blank Page", systemImage: "doc") { blank(after: sel.last ?? pages.count - 1) }
+                Button("Blank Page", systemImage: "doc") { model.blank(after: sel.last ?? pages.count - 1) }
                 Group {
-                    Button("Rotate", systemImage: "rotate.right") { model.change("Rotate") { sel.forEach { pages[$0].rotation += 90 } } }.help("Rotate")
+                    Button("Rotate", systemImage: "rotate.right") { model.rotate(sel) }.help("Rotate")
                     Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(sel) }.help("Duplicate")
-                    Button("Extract", systemImage: "arrow.up.doc") { model.attempt { model.save(try Engine.copy(model.pdf, sel, password: model.password).dataRepresentation(), "\(model.name) pages", .pdf) } }.help("Save as a new PDF")
-                    Button("Delete", systemImage: "trash") { model.change("Delete Pages") { model.setPages(pages.enumerated().filter { !sel.contains($0.offset) }.map(\.element)) }; picked = [] }.disabled(sel.count == pages.count).help("Delete")
+                    Button("Extract", systemImage: "arrow.up.doc") { model.extract(sel) }.help("Save as a new PDF")
+                    Button("Delete", systemImage: "trash") { model.delete(sel); picked = [] }.disabled(sel.count == pages.count).help("Delete")
                 }.labelStyle(.iconOnly).disabled(sel.isEmpty)
                 Button("Done") { model.organizing = false }.buttonStyle(.borderedProminent).keyboardShortcut(.cancelAction)
             }.padding(12)
@@ -270,23 +97,14 @@ struct Organizer: View {
                         .accessibilityElement().accessibilityLabel("Page \(i + 1)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                         .draggable("\(i)")
                         .dropDestination(for: String.self) { v, _ in
-                            guard let f = v.first.flatMap(Int.init), pages.indices.contains(f), f != i else { return false }
-                            let moving = sel.contains(f) ? sel : [f]; guard !moving.contains(i) else { return false }
-                            model.change("Move Pages") {
-                                var l = pages.enumerated().filter { !moving.contains($0.offset) }.map(\.element)
-                                let at = l.firstIndex { $0 === p }! + (f < i ? 1 : 0); l.insert(contentsOf: moving.map { pages[$0] }, at: at); model.setPages(l)
-                            }
+                            guard let f = v.first.flatMap(Int.init), f != i else { return false }
+                            model.move(sel.contains(f) ? sel : [f], onto: i)
                             return true
                         }
                     }
                 }.padding(24)
             }
         }.background(Color(nsColor: .underPageBackgroundColor))
-    }
-    private func blank(after i: Int) {
-        let size = model.pages.indices.contains(i) ? Engine.displaySize(model.pages[i]) : CGSize(width: 612, height: 792)
-        guard let p = Engine.makePage(CGRect(origin: .zero, size: size), { _ in }) else { return }
-        model.change("Insert Page") { var l = model.pages; l.insert(p, at: i + 1); model.setPages(l) }
     }
     private func duplicate(_ sel: [Int]) {
         model.attempt {
@@ -320,21 +138,21 @@ struct InkPad: NSViewRepresentable {
 }
 
 struct SignSheet: View {
-    @ObservedObject var model: DocModel
+    @ObservedObject var model: DocModel; var initials = false
     @Environment(\.dismiss) private var dismiss
     @State private var mode = 0
     @State private var strokes: [[CGPoint]] = []
     @State private var typed = ""
     @State private var saved: [URL] = []
-    static var dir: URL { URL.applicationSupportDirectory.appendingPathComponent("Foliwren/Signatures") }
+    private var dir: URL { URL.applicationSupportDirectory.appendingPathComponent(initials ? "Foliwren/Initials" : "Foliwren/Signatures") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Add a signature").font(.title2.weight(.semibold))
+            Text(initials ? "Add your initials" : "Add a signature").font(.title2.weight(.semibold))
             if !saved.isEmpty {
                 ScrollView(.horizontal) { HStack { ForEach(saved, id: \.self) { u in
                     if let i = NSImage(contentsOf: u) {
-                        Button { dismiss(); model.place(i) } label: { Image(nsImage: i).resizable().scaledToFit().frame(width: 110, height: 44).padding(8).background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }.buttonStyle(.plain).accessibilityLabel("Saved signature")
+                        Button { dismiss(); model.place(i, width: initials ? 60 : 170) } label: { Image(nsImage: i).resizable().scaledToFit().frame(width: 110, height: 44).padding(8).background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }.buttonStyle(.plain).accessibilityLabel("Saved signature")
                             .contextMenu { Button("Delete") { try? FileManager.default.removeItem(at: u); load() } }
                     } } } }
             }
@@ -343,7 +161,7 @@ struct SignSheet: View {
                 switch mode {
                 case 0:
                     InkPad(strokes: $strokes).accessibilityLabel("Signature drawing area")
-                case 1: TextField("Your name", text: $typed).textFieldStyle(.plain).font(.custom("Snell Roundhand", size: 52)).foregroundStyle(.black).multilineTextAlignment(.center)
+                case 1: TextField(initials ? "Initials" : "Your name", text: $typed).textFieldStyle(.plain).font(.custom("Snell Roundhand", size: 52)).foregroundStyle(.black).multilineTextAlignment(.center)
                 default: Button("Choose Image…") { let p = NSOpenPanel(); p.allowedContentTypes = [.image]; if p.runModal() == .OK, let u = p.url, let i = NSImage(contentsOf: u) { use(i) } }
                 }
             }.frame(width: 460, height: 170).background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.separator)).environment(\.colorScheme, .light)
@@ -353,7 +171,7 @@ struct SignSheet: View {
         }.padding(24).onAppear(perform: load)
     }
     private func path(_ s: [CGPoint]) -> Path { Path { p in p.addLines(s); if s.count == 1 { p.addEllipse(in: CGRect(x: s[0].x, y: s[0].y, width: 1, height: 1)) } } }
-    private func load() { saved = ((try? FileManager.default.contentsOfDirectory(at: Self.dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "png" } }
+    private func load() { saved = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "png" } }
     @MainActor private func render() -> NSImage? {
         let r: ImageRenderer<AnyView>
         if mode == 0 {
@@ -364,9 +182,9 @@ struct SignSheet: View {
     }
     private func use(_ i: NSImage) {
         if let t = i.tiffRepresentation, let d = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) {
-            try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true); try? d.write(to: Self.dir.appendingPathComponent("\(UUID().uuidString).png"))
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); try? d.write(to: dir.appendingPathComponent("\(UUID().uuidString).png"))
         }
-        dismiss(); model.place(i)
+        dismiss(); model.place(i, width: initials ? 60 : 170)
     }
 }
 
@@ -413,50 +231,7 @@ struct SplitSheet: View {
     }
 }
 
-// MARK: Home and first run
-
-struct HomeView: View {
-    @AppStorage("onboarded") private var onboarded = false
-    @State private var recents: [URL] = []; @State private var over = false
-    private var app: AppDelegate? { NSApp.delegate as? AppDelegate }
-    private let quick: [(Action, String)] = [(.sign, "Draw, type or import"), (.ocr, "Make scans searchable"), (.organize, "Reorder, rotate, delete"), (.redact, "Remove for good"), (.compress, "Shrink big files"), (.ask, "Answers with page numbers")]
-
-    var body: some View {
-        Group { if onboarded { main } else { Tour { onboarded = true } } }.frame(minWidth: 820, minHeight: 560).tint(.wren)
-            .dropDestination(for: URL.self) { u, _ in onboarded = true; app?.open(u); return true } isTargeted: { over = $0 }
-            .overlay { if over { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.ember, lineWidth: 4).padding(6) } }
-    }
-    private var main: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 16) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 76, height: 76).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) { Text("Foliwren").font(.system(size: 32, weight: .bold, design: .serif)); Text("Every page, in your hands.").font(.title3).foregroundStyle(.secondary) }
-                    Spacer()
-                    GlassGroup { HStack(spacing: 10) {
-                        Button("Combine Files") { app?.combine(nil) }.glassButton()
-                        Button("Open a PDF") { NSDocumentController.shared.openDocument(nil) }.glassButton(main: true)
-                    } }.controlSize(.extraLarge)
-                }
-                GlassGroup { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                    ForEach(quick, id: \.0) { a, d in
-                        Button { app?.start(a) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Badge(action: a, size: 44).padding(.bottom, 6)
-                                Text(a.short).font(.headline); Text(d).font(.callout).foregroundStyle(.secondary)
-                            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        }.buttonStyle(Soft(radius: 24)).glass(RoundedRectangle(cornerRadius: 24, style: .continuous), live: true)
-                    }
-                } }
-                Text(recents.isEmpty ? "Drop a PDF or an image anywhere to start" : "Recent").font(.headline).foregroundStyle(recents.isEmpty ? .secondary : .primary).frame(maxWidth: .infinity, alignment: recents.isEmpty ? .center : .leading).padding(.top, 8)
-                VStack(spacing: 2) { ForEach(recents.prefix(6), id: \.self) { u in
-                    Button { app?.open([u]) } label: { HStack(spacing: 10) { Image(systemName: "doc.text").foregroundStyle(Color.wren); Text(u.lastPathComponent).lineLimit(1); Spacer(); Text(u.deletingLastPathComponent().lastPathComponent).foregroundStyle(.secondary) }.padding(10) }.buttonStyle(Soft(radius: 14))
-                } }
-            }.padding(32).padding(.top, 16)
-        }.background(Glow()).ignoresSafeArea().onAppear(perform: load).onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in load() }
-    }
-    private func load() { recents = NSDocumentController.shared.recentDocumentURLs }
-}
+// MARK: First run
 
 /// Soft colour behind home and the tour, so the glass has something to bend.
 struct Glow: View {
@@ -477,8 +252,8 @@ struct Tour: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     private let steps: [(String, String, String)] = [
         ("Your PDFs stay on this Mac", "No account and no subscription. Nothing leaves your Mac unless you connect an online AI model yourself.", "lock.laptopcomputer"),
-        ("Mark up from the dock", "Highlight, draw, type and add notes from the bar under the page. Undo works for everything.", "highlighter"),
-        ("Everything else is on the right", "Sign, organize, redact and export from Tools. Or ask the PDF a question and jump to the page with the answer.", "sparkles")]
+        ("Tools on the left, pages on the right", "Pick a tab at the top for editing, converting or signing. The strip beside the page has the pens. Undo works for everything.", "highlighter"),
+        ("Ask the PDF a question", "Open Ask AI at the top right and jump to the page with the answer. Comments, bookmarks and pages sit in the same rail.", "sparkles")]
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -493,5 +268,18 @@ struct Tour: View {
                 else { Button("Go to Home", action: done).glassButton().controlSize(.extraLarge); Button("Open a PDF") { done(); NSDocumentController.shared.openDocument(nil) }.glassButton(main: true).controlSize(.extraLarge).keyboardShortcut(.defaultAction) }
             }
         }.padding(40).frame(maxWidth: .infinity, maxHeight: .infinity).background(Glow())
+    }
+}
+
+struct RequestSheet: View {
+    let model: DocModel
+    @State private var to = ""; @State private var text = "Hi,\n\nPlease sign the attached PDF and send it back to me.\n\nThank you."
+    private var people: [String] { to.split(whereSeparator: { ", ;\n".contains($0) }).map(String.init) }
+    var body: some View {
+        FormSheet(title: "Request signatures", action: "Open in Mail", ready: !people.isEmpty && people.allSatisfy { $0.contains("@") }, go: { model.request(people, text) }) {
+            TextField("Email addresses, separated by commas", text: $to).textFieldStyle(.roundedBorder)
+            TextEditor(text: $text).font(.body).frame(height: 110).padding(6).overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator)).accessibilityLabel("Message")
+            Text("Writes an email with this PDF attached. You check it and press Send. Foliwren has no server, so signed copies come back to your inbox.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

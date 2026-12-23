@@ -39,42 +39,40 @@ import UniformTypeIdentifiers
             return d
         }
     }
-    override func makeWindowControllers() {
-        MainActor.assumeIsolated {
-            let h = NSHostingController(rootView: DocView(model: model)); h.sceneBridgingOptions = [.toolbars]
-            let w = NSWindow(contentViewController: h)
-            w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]; w.tabbingMode = .preferred
-            w.setContentSize(NSSize(width: 1280, height: 820)); w.minSize = NSSize(width: 860, height: 560); w.center()
-            addWindowController(NSWindowController(window: w)); (NSApp.delegate as? AppDelegate)?.home?.orderOut(nil); model.subtitle()
-        }
+    override func makeWindowControllers() { MainActor.assumeIsolated { Shell.shared.show(self) } }
+    override func showWindows() { MainActor.assumeIsolated { Shell.shared.show(self) } }
+    override func canClose(withDelegate d: Any, shouldClose s: Selector?, contextInfo c: UnsafeMutableRawPointer?) {
+        if isDocumentEdited { MainActor.assumeIsolated { Shell.shared.show(self) } }; super.canClose(withDelegate: d, shouldClose: s, contextInfo: c)
     }
+    override func updateChangeCount(_ t: NSDocument.ChangeType) { super.updateChangeCount(t); DispatchQueue.main.async { Shell.live?.objectWillChange.send() } }
     override func printOperation(withSettings s: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation {
         try MainActor.assumeIsolated {
             guard let o = model.pdf.printOperation(for: printInfo, scalingMode: .pageScaleDownToFit, autoRotate: true) else { throw FWError("This PDF can’t be printed.") }
             return o
         }
     }
-    override func close() { MainActor.assumeIsolated { model?.stopSpeaking() }; super.close() }
+    override func close() { MainActor.assumeIsolated { model?.stopSpeaking(); Shell.live?.drop(self) }; super.close() }
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
-    var home: NSWindow?
-    var current: DocModel? { (NSDocumentController.shared.currentDocument as? FWDocument)?.model }
+    var current: DocModel? { Shell.live?.doc?.model }
 
     func applicationWillFinishLaunching(_ n: Notification) {
-        if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }; NSApp.mainMenu = menu() }
-    func applicationDidFinishLaunching(_ n: Notification) { NSApp.activate(); if NSDocumentController.shared.documents.isEmpty { showHome(nil) } }
+        if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) } else { Look.apply() }; NSApp.mainMenu = menu() }
+    func applicationDidFinishLaunching(_ n: Notification) { NSApp.activate(); Updates.auto(); if NSDocumentController.shared.documents.isEmpty { showHome(nil) } }
     func applicationShouldOpenUntitledFile(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { if !v { showHome(nil) }; return true }
 
-    @objc func showHome(_ s: Any?) {
-        if home == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: HomeView()))
-            w.title = "Foliwren"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.styleMask.insert(.fullSizeContentView)
-            w.setContentSize(NSSize(width: 900, height: 620)); w.isReleasedWhenClosed = false; w.center(); home = w
-        }
-        home?.makeKeyAndOrderFront(nil)
-    }
+    @objc func showHome(_ s: Any?) { Shell.shared.home() }
+    @objc func closeTab(_ s: Any?) { if NSApp.keyWindow === Shell.live?.window, let d = Shell.live?.doc { Shell.shared.close(d) } else { NSApp.keyWindow?.performClose(s) } }
+    @objc func settings(_ s: Any?) { SettingsView.open() }
+    @objc func checkUpdates(_ s: Any?) { Task { await Updates.check(quiet: false) } }
+    @objc func find(_ s: Any?) { current?.side = .search }
+    @objc func findNext(_ s: Any?) { current?.step(1) }
+    @objc func findBack(_ s: Any?) { current?.step(-1) }
+    @objc func bookmark(_ s: Any?) { current?.addBookmark(); current?.side = .bookmarks }
+    @objc func openSide(_ i: NSMenuItem) { if let m = current, let v = Side(rawValue: i.title) { m.side = m.side == v ? nil : v } }
+    @objc func openTab(_ i: NSMenuItem) { if let m = current, let v = Tab(rawValue: i.title) { m.tab = m.tab == v ? nil : v } }
     @objc func combine(_ s: Any?) {
         let p = NSOpenPanel(); p.allowedContentTypes = [.pdf, .image]; p.allowsMultipleSelection = true; p.prompt = "Combine"; p.message = "Choose PDFs and images. You can reorder the pages next."
         if p.runModal() == .OK { create(p.urls) }
@@ -84,6 +82,10 @@ import UniformTypeIdentifiers
             let d = FWDocument(pages: try Engine.pages(from: urls)); d.model.organizing = true
             NSDocumentController.shared.addDocument(d); d.makeWindowControllers(); d.showWindows(); d.updateChangeCount(.changeDone)
         } catch { NSAlert(error: error).runModal() }
+    }
+    func blank() {
+        guard let p = Engine.makePage(CGRect(x: 0, y: 0, width: 612, height: 792), { _ in }) else { return }
+        let d = FWDocument(pages: [p]); NSDocumentController.shared.addDocument(d); d.makeWindowControllers()
     }
     func open(_ urls: [URL]) {
         let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }, rest = urls.filter { $0.pathExtension.lowercased() != "pdf" }
@@ -102,13 +104,13 @@ import UniformTypeIdentifiers
     @objc func welcome(_ s: Any?) { UserDefaults.standard.set(false, forKey: "onboarded"); showHome(nil) }
     @objc func runAction(_ i: NSMenuItem) { if let a = Action(rawValue: i.title) { current?.run(a) } }
     @objc func pickTool(_ i: NSMenuItem) { if let t = Tool(rawValue: i.title) { current?.organizing = false; current?.tool = t } }
-    @objc func tools(_ s: Any?) { current?.showTools.toggle() }
     @objc func zoomIn(_ s: Any?) { current?.view.zoomIn(s) }
     @objc func zoomOut(_ s: Any?) { current?.view.zoomOut(s) }
     @objc func fit(_ s: Any?) { current?.view.autoScales = true }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         switch i.action {
-        case #selector(runAction), #selector(pickTool), #selector(zoomIn), #selector(zoomOut), #selector(fit), #selector(tools): current != nil
+        case #selector(runAction), #selector(pickTool), #selector(zoomIn), #selector(zoomOut), #selector(fit), #selector(find), #selector(bookmark), #selector(openSide), #selector(openTab): current != nil
+        case #selector(findNext), #selector(findBack): current?.results.isEmpty == false
         default: true
         }
     }
@@ -120,19 +122,23 @@ import UniformTypeIdentifiers
             let i = NSMenuItem(title: t, action: s, keyEquivalent: k); i.keyEquivalentModifierMask = mods; if mine { i.target = self }; return i
         }
         let sep = NSMenuItem.separator
-        sub("Foliwren", [item("About Foliwren", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), item("Welcome Tour", #selector(welcome), mine: true), sep(),
+        sub("Foliwren", [item("About Foliwren", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), item("Check for Updates…", #selector(checkUpdates), mine: true), sep(), item("Settings…", #selector(settings), ",", mine: true), sep(),
             item("Hide Foliwren", #selector(NSApplication.hide(_:)), "h"), item("Quit Foliwren", #selector(NSApplication.terminate(_:)), "q")])
         sub("File", [item("Home", #selector(showHome), "0", [.command, .shift], mine: true), item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"), item("Combine Files…", #selector(combine), "n", mine: true), sep(),
-            item("Close", #selector(NSWindow.performClose(_:)), "w"), item("Save", #selector(NSDocument.save(_:)), "s"), item("Save As…", #selector(NSDocument.saveAs(_:)), "s", [.command, .shift]),
+            item("Close Tab", #selector(closeTab), "w", mine: true), item("Save", #selector(NSDocument.save(_:)), "s"), item("Save As…", #selector(NSDocument.saveAs(_:)), "s", [.command, .shift]),
             item("Revert to Saved", #selector(NSDocument.revertToSaved(_:))), sep(), item("Print…", #selector(NSDocument.printDocument(_:)), "p")])
         sub("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), sep(), item("Cut", #selector(NSText.cut(_:)), "x"),
-            item("Copy", #selector(NSText.copy(_:)), "c"), item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
-        sub("View", [item("Zoom In", #selector(zoomIn), "+", mine: true), item("Zoom Out", #selector(zoomOut), "-", mine: true), item("Fit to Window", #selector(fit), "0", mine: true), item("Show or Hide Tools", #selector(tools), "t", [.command, .option], mine: true), sep(),
+            item("Copy", #selector(NSText.copy(_:)), "c"), item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a"), sep(),
+            item("Find…", #selector(find), "f", mine: true), item("Find Next", #selector(findNext), "g", mine: true), item("Find Previous", #selector(findBack), "g", [.command, .shift], mine: true)])
+        sub("View", [item("Zoom In", #selector(zoomIn), "+", mine: true), item("Zoom Out", #selector(zoomOut), "-", mine: true), item("Fit to Window", #selector(fit), "0", mine: true), sep()]
+            + Tab.allCases.enumerated().map { item($1.rawValue, #selector(openTab), "\($0 + 1)", [.command, .option], mine: true) } + [sep()]
+            + [Side.comments, .bookmarks, .pages].map { item($0.rawValue, #selector(openSide), mine: true) } + [item("Add Bookmark", #selector(bookmark), "b", mine: true), sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
         let keys: [Tool: String] = [.select: "1", .highlight: "2", .underline: "3", .note: "4", .text: "5", .ink: "6"]
         sub("Markup", Tool.dock.flatMap { $0 }.map { item($0.rawValue, #selector(pickTool), keys[$0] ?? "", mine: true) })
         sub("Tools", Action.allCases.map { item($0.rawValue, #selector(runAction), $0 == .ask ? "j" : "", mine: true) })
         let w = NSMenuItem(), wm = NSMenu(title: "Window"); wm.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")); w.submenu = wm; bar.addItem(w); NSApp.windowsMenu = wm
+        sub("Help", [item("Welcome Tour", #selector(welcome), mine: true)])
         return bar
     }
 }

@@ -14,7 +14,7 @@ Needs macOS 14 or later, and Xcode 26 or later for the Liquid Glass design.
 ./build.sh --open
 ```
 
-`./build.sh --test` runs the self-test. `./build.sh --install` installs the app.
+`./build.sh --test` runs the self-test. `./build.sh --install` installs the app. `./build.sh --dmg` makes `dist/Foliwren.dmg` to share, for Apple silicon and Intel.
 
 ## Ask AI
 
