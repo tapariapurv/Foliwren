@@ -1,0 +1,31 @@
+name: Windows app
+on:
+  push: { paths: ['windows/**', '.github/workflows/windows.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: windows, shell: bash } }
+    env: { FOLIWREN_OUT: '${{ github.workspace }}/out' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: windows/package-lock.json }
+      - run: npm ci
+      - run: npm run dist
+      - name: Install it, then test the installed app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:FOLIWREN_OUT | Out-Null
+          Start-Process dist/Foliwren-Setup.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Foliwren.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '--selftest' -PassThru -Wait
+          Get-Content "$env:FOLIWREN_OUT/result.txt"
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens, path: out }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: windows/dist/Foliwren-Setup.exe }

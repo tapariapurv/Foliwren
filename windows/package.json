@@ -1,0 +1,63 @@
+{
+  "name": "foliwren",
+  "productName": "Foliwren",
+  "version": "0.2.0",
+  "description": "A free PDF editor for Windows",
+  "author": "Foliwren",
+  "license": "MIT",
+  "private": true,
+  "repository": "github:tapariapurv/Foliwren",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "electron . --selftest",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.foliwren.app",
+    "files": [
+      "*.js",
+      "*.html",
+      "*.css",
+      "icon.png",
+      "sample.pdf",
+      "!node_modules",
+      "node_modules/pdfjs-dist/{package.json,LICENSE,build/pdf.min.mjs,build/pdf.worker.min.mjs,web/pdf_viewer.mjs,web/pdf_viewer.css,web/images/**,cmaps/**,standard_fonts/**,wasm/**,iccs/**}",
+      "node_modules/@cantoo/pdf-lib/{package.json,LICENSE.md,dist/pdf-lib.min.js}",
+      "node_modules/tesseract.js/{package.json,LICENSE.md,dist/tesseract.min.js,dist/worker.min.js}",
+      "node_modules/tesseract.js-core/{package.json,LICENSE,*lstm.wasm.js}",
+      "node_modules/@tesseract.js-data/eng/{package.json,4.0.0_best_int/**}",
+      "node_modules/fflate/{package.json,umd/index.js}",
+      "node_modules/lucide-static/{package.json,LICENSE,sprite.svg}"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "artifactName": "Foliwren-Setup.exe"
+    },
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF Document",
+        "role": "Editor"
+      }
+    ]
+  },
+  "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "fflate": "^0.8.4",
+    "lucide-static": "^1.96.0",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
